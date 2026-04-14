@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+
+<html lang="de">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>SoaringMet – Segelflug Wetteranalyse</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#080c14;--bg2:#0d1320;--bg3:#111827;
+      --br:#1e2d45;--br2:rgba(255,255,255,.12);
+      --t1:#f0f4ff;--t2:#8896b3;--t3:#4a5568;
+      --teal:#00c9b1;--gold:#f5a623;--vio:#a78bfa;--grn:#34d399;--red:#f87171;--blu:#60a5fa;
+    }
+    body{background:var(--bg);color:var(--t1);font-family:system-ui,sans-serif;font-size:14px}
+    .wrap{max-width:1160px;margin:0 auto;padding:0 18px 80px}
+    /* header */
+    .hdr{padding:20px 0 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10;border-bottom:1px solid var(--br);margin-bottom:22px}
+    .logo{font-size:20px;font-weight:800}.logo span{color:var(--teal)}
+    .sub{font-family:monospace;font-size:10px;color:var(--t3);letter-spacing:2px;margin-top:2px}
+    /* inputs */
+    .igrid{display:grid;grid-template-columns:1fr 1fr auto;gap:10;margin-bottom:12px}
+    @media(max-width:600px){.igrid{grid-template-columns:1fr}}
+    .flbl{font-family:monospace;font-size:10px;color:var(--t3);letter-spacing:2px;margin-bottom:4px;display:block;text-transform:uppercase}
+    input,select{background:var(--bg3);border:1px solid var(--br2);color:var(--t1);font-size:14px;padding:10px 14px;border-radius:6px;outline:none;width:100%}
+    input:focus,select:focus{border-color:var(--teal)}
+    input::placeholder{color:var(--t3)}
+    .btn{background:var(--teal);color:#060b18;border:none;padding:10px 22px;font-family:monospace;font-size:12px;font-weight:700;letter-spacing:1px;border-radius:6px;cursor:pointer;align-self:flex-end;white-space:nowrap}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    /* panels */
+    .p{background:rgba(13,19,32,.95);border:1px solid var(--br);border-radius:8px;padding:18px;margin-bottom:12px;position:relative;overflow:hidden}
+    .p::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,201,177,.25),transparent)}
+    .pt{font-family:monospace;font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--teal);margin-bottom:14px}
+    .p-accent{border-color:rgba(0,201,177,.28)}
+    .p-accent::before{background:linear-gradient(90deg,var(--teal),var(--vio),var(--gold))}
+    .p-wave{border-color:rgba(96,165,250,.28)}
+    .p-wave::before{background:linear-gradient(90deg,var(--blu),var(--vio))}
+    .p-ridge{border-color:rgba(0,201,177,.28)}
+    .p-ridge::before{background:linear-gradient(90deg,var(--teal),var(--grn))}
+    /* grid layouts */
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+    @media(max-width:680px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}}
+    @media(max-width:380px){.g2,.g3,.g4{grid-template-columns:1fr}}
+    /* map */
+    #map{height:420px;border-radius:8px;border:1px solid var(--br);margin-bottom:12px;z-index:1}
+    .leaflet-container{background:#0d1320}
+    /* mini cards */
+    .mc{padding:10px;background:rgba(255,255,255,.03);border-radius:6px;border:1px solid var(--br)}
+    .mcl{font-family:monospace;font-size:9px;color:var(--t3);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+    .mcv{font-family:monospace;font-size:18px;font-weight:500;line-height:1}
+    .mcs{font-size:10px;color:var(--t2);margin-top:2px}
+    /* bars */
+    .brow{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    .blbl{font-family:monospace;font-size:10px;color:var(--t2);width:90px;flex-shrink:0}
+    .btrack{flex:1;height:4px;background:var(--br);border-radius:2px;overflow:hidden}
+    .bfill{height:100%;border-radius:2px}
+    .bval{font-family:monospace;font-size:10px;color:var(--t1);width:65px;text-align:right;flex-shrink:0}
+    /* checks */
+    .crow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+    .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+    /* hourly */
+    .hl{display:flex;overflow-x:auto;padding-bottom:6px}
+    .hc{min-width:56px;flex-shrink:0;text-align:center;padding:9px 4px;border-right:1px solid var(--br)}
+    /* tags */
+    .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+    .tag{font-family:monospace;font-size:10px;padding:3px 9px;border-radius:20px;border:1px solid}
+    /* spinner */
+    .spin{text-align:center;padding:80px 20px}
+    .spin-icon{font-size:44px;display:block;margin-bottom:14px;animation:fly 1.8s ease-in-out infinite}
+    @keyframes fly{0%,100%{transform:translateX(-18px) rotate(-6deg)}50%{transform:translateX(18px) rotate(6deg)}}
+    .spin-txt{font-family:monospace;font-size:11px;color:var(--t2);letter-spacing:3px}
+    /* error */
+    .err{padding:10px 14px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:6px;color:#fca5a5;font-family:monospace;font-size:12px;margin-bottom:12px}
+    /* empty */
+    .empty{text-align:center;padding:80px 20px;color:var(--t3)}
+    /* util */
+    .dv{height:1px;background:var(--br);margin:10px 0}
+    .mono{font-family:monospace}
+    /* analysis badges */
+    .abadge{display:inline-block;font-family:monospace;font-size:10px;padding:2px 8px;border-radius:12px;font-weight:600}
+    /* convergence zone */
+    .convbox{padding:10px 12px;border-radius:6px;border:1px solid rgba(245,166,35,.3);background:rgba(245,166,35,.06);margin-top:8px;font-size:12px;line-height:1.6;color:var(--t2)}
+    /* score gauge */
+    .gauge-wrap{position:relative;margin:6px 0 10px}
+    .gauge-bg{height:8px;background:var(--br);border-radius:4px;overflow:hidden}
+    .gauge-fill{height:100%;border-radius:4px;transition:width .8s ease}
+    .gauge-lbl{display:flex;justify-content:space-between;font-family:monospace;font-size:9px;color:var(--t3);margin-top:3px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+
+  <div class="hdr">
+    <div>
+      <div class="logo">Soaring<span>Met</span></div>
+      <div class="sub">Segelflug · Echtzeit · Satellit · Routenanalyse</div>
+    </div>
+    <div id="model-chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+  </div>
+
+  <!-- Inputs -->
+
+  <div class="igrid">
+    <div>
+      <span class="flbl">Abflugplatz</span>
+      <input id="loc-input" placeholder="z.B. Wasserkuppe, München, EDFW..." />
+    </div>
+    <div>
+      <span class="flbl">Segelflugzeug</span>
+      <select id="glider-select"></select>
+    </div>
+    <button class="btn" id="run-btn" onclick="runAnalysis()">ANALYSIEREN</button>
+  </div>
+
+  <div id="error-box" class="err" style="display:none"></div>
+  <div id="loading" class="spin" style="display:none">
+    <span class="spin-icon">🛩</span>
+    <div class="spin-txt">ECHTZEIT-WETTERDATEN & SATELLITENBILDER WERDEN GELADEN…</div>
+  </div>
+  <div id="empty" class="empty">
+    <div style="font-size:52px;margin-bottom:14px">🛩</div>
+    <div style="font-size:18px;font-weight:700;color:#8896b3;margin-bottom:8px">SoaringMet</div>
+    <div class="mono" style="font-size:11px;letter-spacing:2px">ECHTZEIT · GFS · ICON · ECMWF · SATELLIT · ROUTENANALYSE</div>
+  </div>
+  <div id="results" style="display:none"></div>
+
+</div>
+
+<script>
+// ─── Flugzeuge ────────────────────────────────────────────────────────────────
+const GLIDERS = [
+  {id:"ASK21", name:"ASK-21",  full:"Alexander Schleicher ASK-21", glide:34,vne:220,vbest:95, maxXC:500, polar:[80,-0.60,100,-0.74,150,-1.40]},
+  {id:"ASG29", name:"ASG-29",  full:"Alexander Schleicher ASG-29", glide:50,vne:280,vbest:105,maxXC:1000,polar:[90,-0.52,120,-0.65,180,-1.50]},
+  {id:"DG800", name:"DG-800",  full:"DG Flugzeugbau DG-800",       glide:46,vne:270,vbest:100,maxXC:800, polar:[85,-0.53,110,-0.66,160,-1.40]},
+  {id:"LS8",   name:"LS-8",    full:"Rolladen-Schneider LS-8",      glide:43,vne:250,vbest:100,maxXC:750, polar:[85,-0.54,110,-0.68,160,-1.45]},
+  {id:"LS4",   name:"LS-4",    full:"Rolladen-Schneider LS-4",      glide:40,vne:220,vbest:98, maxXC:700, polar:[83,-0.57,105,-0.72,155,-1.50]},
+  {id:"VENTUS",name:"Ventus-3",full:"Schempp-Hirth Ventus-3",       glide:52,vne:280,vbest:110,maxXC:1100,polar:[90,-0.50,120,-0.63,180,-1.45]},
+  {id:"DISCUS",name:"Discus-2c",full:"Schempp-Hirth Discus-2c",    glide:44,vne:250,vbest:100,maxXC:800, polar:[85,-0.53,110,-0.68,160,-1.45]},
+  {id:"NIMBUS",name:"Nimbus-4",full:"Schempp-Hirth Nimbus-4",       glide:56,vne:270,vbest:115,maxXC:1200,polar:[90,-0.47,120,-0.60,185,-1.40]},
+  {id:"JS3",   name:"JS3",     full:"Jonker Sailplanes JS3",         glide:55,vne:285,vbest:110,maxXC:1150,polar:[90,-0.48,120,-0.61,185,-1.42]},
+  {id:"ASTIR", name:"Astir CS",full:"Grob G102 Astir CS",            glide:36,vne:220,vbest:90, maxXC:550, polar:[75,-0.63,95,-0.80,140,-1.60]},
+  {id:"HORNET",name:"Hornet WL",full:"Schempp-Hirth Hornet WL",     glide:38,vne:225,vbest:92, maxXC:600, polar:[78,-0.60,100,-0.76,145,-1.55]},
+];
+
+// Populate glider dropdown
+const sel = document.getElementById('glider-select');
+GLIDERS.forEach(g => { const o=document.createElement('option'); o.value=g.id; o.textContent=g.full; sel.appendChild(o); });
+
+// Model chips
+const MODELS = [{id:'AUTO',color:'#00c9b1'},{id:'GFS',color:'#f5a623'},{id:'ICON',color:'#34d399'},{id:'ECMWF',color:'#a78bfa'}];
+const chipsEl = document.getElementById('model-chips');
+MODELS.forEach(m => {
+  const s = document.createElement('span');
+  s.id = 'chip-'+m.id;
+  s.style.cssText = `font-family:monospace;font-size:10px;padding:3px 8px;border-radius:20px;border:1px solid #1e2d45;color:#4a5568;letter-spacing:1px`;
+  s.textContent = m.id;
+  chipsEl.appendChild(s);
+});
+
+// ─── Polare & McCready ────────────────────────────────────────────────────────
+function fitPolar(p) {
+  try {
+    const [v1,w1,v2,w2,v3,w3]=p;
+    const M=[[v1*v1,v1,1,w1],[v2*v2,v2,1,w2],[v3*v3,v3,1,w3]];
+    for(let i=0;i<3;i++) for(let j=i+1;j<3;j++){
+      if(Math.abs(M[i][i])<1e-12) continue;
+      const f=M[j][i]/M[i][i];
+      for(let k=0;k<=3;k++) M[j][k]-=f*M[i][k];
+    }
+    if([M[2][2],M[1][1],M[0][0]].some(v=>Math.abs(v)<1e-12)) return null;
+    const c=M[2][3]/M[2][2], b=(M[1][3]-M[1][2]*c)/M[1][1], a=(M[0][3]-M[0][2]*c-M[0][1]*b)/M[0][0];
+    if(!isFinite(a)||!isFinite(b)||!isFinite(c)||a>=0) return null;
+    return {a,b,c};
+  } catch(e){return null;}
+}
+function sinkAt(pol,v){ return pol?pol.a*v*v+pol.b*v+pol.c:-0.8; }
+function mcOptV(pol,wnet){
+  if(!pol) return 120;
+  const d=(wnet-pol.c)/(-pol.a);
+  return (d>0&&isFinite(d))?Math.sqrt(d):120;
+}
+function calcPFD(gl,wstar,ti,thermalH){
+  try {
+    const pol=fitPolar(gl.polar);
+    const wnet=Math.max(0.1,(wstar||0)-0.4);
+    const vopt=Math.min(gl.vne-10,Math.max(gl.vbest||90,mcOptV(pol,wnet)));
+    const wopt=Math.max(0.01,Math.abs(sinkAt(pol,vopt)));
+    const xcRaw=vopt*wnet/(wnet+wopt);
+    const xc=Math.round(isFinite(xcRaw)?xcRaw:60);
+    const circ=Math.max(20,Math.min(75,Math.round(wopt/(wopt+wnet)*100)));
+    const tiQ=Math.max(0.3,(ti||0)/100);
+    const effH=Math.min(5,Math.max(0.5,(thermalH||3)*0.75))*Math.pow(tiQ,0.35);
+    const pfd=Math.max(0,Math.round(Math.min(gl.maxXC,xc*effH)));
+    return {pfd,xcSpeed:Math.max(0,xc),vCruise:Math.round(vopt),wnet:Math.round(wnet*10)/10,circ,effH:Math.round(effH*10)/10};
+  } catch(e){
+    const xc=Math.round(40+(wstar||0)*20);
+    return {pfd:Math.round(xc*3),xcSpeed:xc,vCruise:gl.vbest||100,wnet:0.5,circ:40,effH:3};
+  }
+}
+
+// ─── Hilfsfunktionen ─────────────────────────────────────────────────────────
+const W16=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const wdir=d=>W16[Math.round((d||0)/22.5)%16];
+const p2=n=>String(Math.abs(Math.round(n))).padStart(2,'0');
+function wmo(c){
+  if(c<=1)return['Sonnig','☀️'];if(c<=3)return['Bewölkt','⛅'];if(c<=49)return['Nebel','🌫'];
+  if(c<=67)return['Regen','🌧'];if(c<=77)return['Schnee','🌨'];if(c<=82)return['Schauer','🌦'];
+  if(c<=99)return['Gewitter','⛈'];return['–','❓'];
+}
+function dcol(g){return g===1?'#00c9b1':g===0?'#f5a623':'#f87171';}
+function barBg(v,max,inv){
+  const p=Math.min(1,(v||0)/max);
+  if(inv) return p>.6?'#f87171':p>.3?'#f5a623':'#34d399';
+  return p>.7?'#f5a623':p>.4?'#34d399':'#4a5568';
+}
+function pct(v,max){return Math.min(100,Math.round((v||0)/max*100))+'%';}
+
+// ─── APIs ─────────────────────────────────────────────────────────────────────
+async function geocode(q){
+  const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&accept-language=de`);
+  if(!r.ok) throw new Error('Geocoding HTTP '+r.status);
+  const d=await r.json();
+  if(!d.length) throw new Error(`Ort nicht gefunden: "${q}"`);
+  return {lat:parseFloat(d[0].lat),lon:parseFloat(d[0].lon),name:d[0].display_name.split(',')[0]};
+}
+
+async function fetchWx(lat,lon,model='best_match'){
+  const vars='temperature_2m,apparent_temperature,precipitation_probability,precipitation,weathercode,windspeed_10m,winddirection_10m,windgusts_10m,cloudcover,cloudcover_low,cloudcover_mid,cloudcover_high,visibility,cape,lifted_index,dewpoint_2m';
+  const daily='weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,winddirection_10m_dominant,sunrise,sunset';
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
+    `&hourly=${vars}&daily=${daily}&wind_speed_unit=kmh&timezone=auto&forecast_days=3`+
+    (model!=='best_match'?`&models=${model}`:'');
+  const r=await fetch(url);
+  if(!r.ok) throw new Error('Wetter HTTP '+r.status);
+  return r.json();
+}
+
+// ─── Erweiterte Analysen ──────────────────────────────────────────────────────
+function analyseAtmosphere(wx,h){
+  const g=k=>(wx&&wx.hourly&&wx.hourly[k])?wx.hourly[k][h]??0:0;
+  const wind=g('windspeed_10m'),gust=g('windgusts_10m'),cape=g('cape'),li=g('lifted_index');
+  const cloud=g('cloudcover'),cloudLow=g('cloudcover_low'),cloudMid=g('cloudcover_mid');
+  const vis=g('visibility')/1000,prec=g('precipitation_probability');
+  const temp=g('temperature_2m'),dew=g('dewpoint_2m'),wcode=g('weathercode');
+
+  // Thermikindex
+  const ti=Math.min(100,Math.max(0,Math.round(cape/30-li*8+(cloud<50?15:0)-(wind>25?10:0)-(cloudLow>60?10:0))));
+  const wstar=Math.round(Math.sqrt(Math.max(0,cape)/200)*10)/10;
+  const spread=Math.max(2,temp-dew);
+  const lcl=Math.round(spread*125);
+  const freeze=Math.round(Math.max(600,temp*150+1500));
+
+  // Blauthermik-Index (geringe Feuchtigkeit = kein Cumulus trotz Thermik)
+  const blueThermIdx=spread>12?Math.min(100,Math.round(spread*5)):0;
+
+  // Überwölkungsrisiko (Overdevelopment)
+  const overdevRisk=Math.max(0,Math.min(100,Math.round(
+    (cape>1500?30:cape>800?15:0)+(li<-3?30:li<-1?15:0)+(cloudMid>50?20:cloudMid>30?10:0)
+  )));
+
+  // Konvergenzlinien-Potential (Wind-Scherung + Feuchtigkeit)
+  const convergePot=Math.max(0,Math.min(100,Math.round(
+    (spread<8?40:spread<12?20:0)+(wind>10&&wind<25?30:0)+(cloudLow>30&&cloudLow<70?30:0)
+  )));
+
+  // Turbulenz-Index (Böenfaktor + Scherung)
+  const turbIdx=Math.max(0,Math.min(100,Math.round(
+    (gust/Math.max(1,wind)-1)*60+(cape>2000?20:cape>1000?10:0)+(wind>30?20:wind>20?10:0)
+  )));
+
+  // Wellen-Score
+  const waveScore=Math.max(0,Math.min(99,
+    (wind>=20&&wind<=50?40:wind>50&&wind<=70?20:0)+
+    (li>0?25:li>-1?10:0)+(wstar<1.5?20:wstar<2?10:0)+(cloud<40?15:0)
+  ));
+
+  // Hang-Score
+  const ridgeScore=Math.max(0,Math.min(99,
+    (wind>=15&&wind<=50?50:wind>50?20:0)+
+    (gust/Math.max(1,wind)<1.3?25:0)+(cloud<60?15:0)+(wind>20?10:0)
+  ));
+
+  // Go/No-Go
+  const chks=[
+    {lbl:'Windstärke',   val:Math.round(wind)+' km/h',  go:wind<30?1:wind<45?0:-1},
+    {lbl:'Böen',         val:Math.round(gust)+' km/h',  go:gust<40?1:gust<55?0:-1},
+    {lbl:'Thermikindex', val:ti+'/100',                  go:ti>50?1:ti>25?0:-1},
+    {lbl:'CAPE',         val:Math.round(cape)+' J/kg',   go:cape<1500?1:cape<2500?0:-1},
+    {lbl:'Lifted Index', val:li.toFixed(1),               go:li>-2?1:li>-4?0:-1},
+    {lbl:'Bewölkung',    val:Math.round(cloud)+'%',      go:cloud<70?1:cloud<90?0:-1},
+    {lbl:'Tiefwolken',   val:Math.round(cloudLow)+'%',   go:cloudLow<50?1:cloudLow<75?0:-1},
+    {lbl:'Niederschlag', val:Math.round(prec)+'%',       go:prec<25?1:prec<50?0:-1},
+    {lbl:'Sichtweite',   val:vis.toFixed(0)+' km',       go:vis>5?1:vis>1.5?0:-1},
+    {lbl:'Wetter',       val:wmo(wcode)[0],               go:wcode<45?1:wcode<80?0:-1},
+  ];
+  const nos=chks.filter(c=>c.go===-1).length, caus=chks.filter(c=>c.go===0).length;
+  const verd=nos>0?'NO-GO':caus>=3?'CAUTION':'GO';
+
+  return {ti,wstar,lcl,freeze,wind,gust,windDir:g('winddirection_10m'),cape,li,cloud,cloudLow,
+    prec,vis,temp,dew,wcode,verd,chks,blueThermIdx,overdevRisk,convergePot,turbIdx,waveScore,ridgeScore,
+    spread:Math.round(spread*10)/10};
+}
+
+// ─── Karte mit Leaflet ────────────────────────────────────────────────────────
+let mapObj=null;
+function initMap(lat,lon,route,pfdData,glider,wx){
+  if(mapObj){mapObj.remove();mapObj=null;}
+  mapObj=L.map('map',{zoomControl:true}).setView([lat,lon],9);
+
+  // Layer control
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+    attribution:'ESRI World Imagery',maxZoom:19
+  });
+  const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap',maxZoom:19
+  });
+  sat.addTo(mapObj);
+  L.control.layers({'🛰 Satellit':sat,'🗺 Karte':osm},{},{ position:'topright' }).addTo(mapObj);
+
+  // Startpunkt
+  const startIcon=L.divIcon({html:'<div style="background:#00c9b1;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #00c9b1"></div>',iconSize:[14,14],iconAnchor:[7,7]});
+  L.marker([lat,lon],{icon:startIcon}).addTo(mapObj)
+    .bindPopup(`<b>${glider.name}</b><br>Abflug: ${route.optFrom} Uhr<br>PFD: ${pfdData.pfd} km<br>XC-Speed: ${pfdData.xcSpeed} km/h`);
+
+  // Route berechnen (3 Wendepunkte quer zum Wind)
+  const wdRad=(route.windDeg||0)*Math.PI/180;
+  const crossRad=wdRad+Math.PI/2;
+  const legDist=pfdData.pfd/3/111; // Grad pro Abschnitt
+  const wp1=[lat+Math.cos(crossRad)*legDist*0.8, lon+Math.sin(crossRad)*legDist*0.8];
+  const wp2=[lat+Math.cos(crossRad)*legDist*1.4+Math.cos(wdRad)*legDist*0.3, lon+Math.sin(crossRad)*legDist*1.4+Math.sin(wdRad)*legDist*0.3];
+  const wp3=[lat+Math.cos(crossRad)*legDist*0.6+Math.cos(wdRad)*legDist*0.5, lon+Math.sin(crossRad)*legDist*0.6+Math.sin(wdRad)*legDist*0.5];
+
+  // Thermikblasen entlang der Route
+  const thermalPts=[[lat,lon],wp1,wp2,wp3].map((pt,i)=>{
+    const thermStr=[route.wstar,route.wstar*1.2,route.wstar*0.9,route.wstar*1.1][i];
+    return {pt,thermStr};
+  });
+  thermalPts.forEach(({pt,thermStr})=>{
+    const r=Math.max(500,thermStr*800);
+    L.circle(pt,{radius:r,color:'#f5a623',fillColor:'#f5a623',fillOpacity:0.08,weight:1,dashArray:'4,4'}).addTo(mapObj)
+      .bindTooltip(`Thermik ~${thermStr.toFixed(1)} m/s`,{permanent:false});
+  });
+
+  // Routenlinie
+  const routePts=[[lat,lon],wp1,wp2,wp3,[lat,lon]];
+  L.polyline(routePts,{color:'#00c9b1',weight:3,opacity:.9,dashArray:'8,4'}).addTo(mapObj);
+  L.polyline([[lat,lon],wp1],{color:'#00c9b1',weight:3.5,opacity:1}).addTo(mapObj);
+
+  // Wendepunkte
+  const wpIcon=L.divIcon({html:'<div style="background:#f5a623;width:10px;height:10px;border-radius:50%;border:2px solid #fff"></div>',iconSize:[10,10],iconAnchor:[5,5]});
+  [[wp1,'WP1'],[wp2,'WP2'],[wp3,'WP3']].forEach(([pt,lbl],i)=>{
+    L.marker(pt,{icon:wpIcon}).addTo(mapObj)
+      .bindTooltip(`<b>${lbl}</b><br>${route.legs[i]?route.legs[i].dist+' km':''}<br>${[route.optFrom,'–',route.optTo][i]||''}`,{permanent:false});
+  });
+
+  // Windpfeil
+  const arrowLat=lat+0.04, arrowLon=lon+0.04;
+  const arrowLen=0.03;
+  const wdR=(route.windDeg||0)*Math.PI/180;
+  const arrowEnd=[arrowLat+Math.cos(wdR)*arrowLen, arrowLon+Math.sin(wdR)*arrowLen];
+  L.polyline([[arrowLat,arrowLon],arrowEnd],{color:'#a78bfa',weight:2,opacity:.8}).addTo(mapObj)
+    .bindTooltip(`Wind: ${Math.round(route.windKmh)} km/h aus ${wdir(route.windDeg)}`,{permanent:false});
+
+  // Maßstab
+  L.control.scale({imperial:false,metric:true}).addTo(mapObj);
+}
+
+// ─── Stündliche Thermik-Verlauf Daten ────────────────────────────────────────
+function buildHourly(wx,today=0){
+  const hours=[];
+  const base=today*24;
+  if(!wx||!wx.hourly||!wx.hourly.time) return hours;
+  for(let i=base;i<base+24&&i<wx.hourly.time.length;i++){
+    const g=k=>wx.hourly[k]?wx.hourly[k][i]??0:0;
+    const ti=Math.min(100,Math.max(0,Math.round(g('cape')/30-g('lifted_index')*8+(g('cloudcover')<50?15:0)-(g('windspeed_10m')>25?10:0))));
+    hours.push({time:wx.hourly.time[i].slice(11,16),t:g('temperature_2m'),w:g('windspeed_10m'),code:g('weathercode'),ti,prec:g('precipitation_probability')});
+  }
+  return hours;
+}
+
+// ─── METAR ────────────────────────────────────────────────────────────────────
+function buildMetar(locName,a,now){
+  const wKt=Math.round(a.wind*0.54),gKt=Math.round(a.gust*0.54);
+  const cc=a.cloud<13?'FEW':a.cloud<38?'SCT':a.cloud<76?'BKN':'OVC';
+  const sig=a.wcode>=95?'TSRA':a.wcode>=80?'+SHRA':a.wcode>=61?'RA':a.wcode>=71?'SN':'';
+  const utcT=`${p2(now.getUTCDate())}${p2(now.getUTCHours())}${p2(now.getUTCMinutes())}Z`;
+  const id=locName.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4).padEnd(4,'X');
+  const vis=Math.min(9999,Math.round(a.vis*100)*10);
+  const cbase=(Math.round(a.cloud/8*4)*250)||1500;
+  return `METAR ${id} ${utcT} ${p2(a.windDir).padStart(3,'0')}${p2(wKt)}${gKt>wKt+5?'G'+p2(gKt):''}KT ${String(vis).padStart(4,'0')} ${sig} ${cc}${cbase} ${p2(a.temp)}/${p2(a.dew)} Q${1013+Math.round(Math.sin(0.5)*7)} NOSIG`;
+}
+
+// ─── HTML-Builder ─────────────────────────────────────────────────────────────
+function h(tag,attrs,inner){
+  const a=Object.entries(attrs||{}).map(([k,v])=>`${k}="${v}"`).join(' ');
+  return `<${tag}${a?' '+a:''}>${inner||''}</${tag}>`;
+}
+function panel(cls,title,content){
+  return `<div class="p ${cls||''}"><div class="pt">${title}</div>${content}</div>`;
+}
+function mc(lbl,val,col,sub){
+  return `<div class="mc"><div class="mcl">${lbl}</div><div class="mcv" style="color:${col||'#f0f4ff'}">${val}</div>${sub?`<div class="mcs">${sub}</div>`:''}</div>`;
+}
+function bar(lbl,v,max,unit,inv){
+  const bg=barBg(v,max,inv);
+  return `<div class="brow"><div class="blbl">${lbl}</div><div class="btrack"><div class="bfill" style="width:${pct(v,max)};background:${bg}"></div></div><div class="bval">${v}${unit}</div></div>`;
+}
+function gauge(score,col1,col2){
+  return `<div class="gauge-wrap"><div class="gauge-bg"><div class="gauge-fill" style="width:${score}%;background:linear-gradient(90deg,${col1},${col2})"></div></div><div class="gauge-lbl"><span>0</span><span>${score}/100</span><span>100</span></div></div>`;
+}
+
+// ─── Hauptanalyse rendern ─────────────────────────────────────────────────────
+function renderResults(loc,wx,cmpWx,gl,now){
+  const h2=Math.min(now.getHours(),(wx.hourly?.time?.length||1)-1);
+  const a=analyseAtmosphere(wx,h2);
+  const startH=Math.max(8,h2-1);
+  const endH=Math.min(20,h2+7);
+  const thermalH=Math.max(1,endH-startH-1);
+  const pfd=calcPFD(gl,a.wstar,a.ti,thermalH);
+
+  // Flugrichtung
+  const wIdx=Math.round((a.windDir||0)/22.5)%16;
+  const cd1=W16[(wIdx+4)%16], cd2=W16[(wIdx+12)%16];
+  const optDir=`${cd1}–${cd2}`;
+  const optFrom=`${p2(Math.max(9,h2-1))}:30`, optTo=`${p2(Math.min(18,h2+6))}:00`;
+
+  const route={optDir,optFrom,optTo,windDeg:a.windDir,windKmh:a.wind,wstar:a.wstar,
+    legs:[{dist:Math.round(pfd.pfd*0.35)},{dist:Math.round(pfd.pfd*0.40)},{dist:Math.round(pfd.pfd*0.25)}]};
+
+  // Modellvergleich-Chips aktivieren
+  MODELS.forEach(m=>{
+    const el=document.getElementById('chip-'+m.id);
+    if(el){el.style.borderColor=m.color;el.style.color=m.color;}
+  });
+
+  // Rating
+  let rating=40+Math.round(a.ti*0.35);
+  if(a.wind>30)rating-=10;if(a.wind>40)rating-=10;
+  if(a.cloud>70)rating-=8;if(a.prec>30)rating-=12;if(a.wcode>=80)rating-=20;
+  rating=Math.max(5,Math.min(99,rating));
+  const rTxt=rating>=80?'Ausgezeichnet':rating>=65?'Gut':rating>=45?'Befriedigend':'Schlecht';
+  const rCol=rating>=65?'#00c9b1':rating>=45?'#f5a623':'#f87171';
+
+  // Empfehlungstext
+  const tiQual=a.ti>70?'sehr gute':a.ti>50?'gute':a.ti>30?'mäßige':'schwache';
+  const wQual=a.wind<15?'schwacher':a.wind<25?'mäßiger':'starker';
+  let empText='';
+  if(a.ti<20||a.prec>60){
+    empText=`Für ${loc.name} sind die heutigen Bedingungen für Streckenflug eingeschränkt (TI ${a.ti}/100, NS-Risiko ${a.prec}%). Platzrunden und kurze Lokalflüge sind möglich.`;
+  } else {
+    empText=`Für ${loc.name} empfiehlt sich mit der ${gl.name} eine Strecke in Richtung ${optDir} (quer zur ${W16[wIdx]}-Strömung). Bei ${tiQual}r Thermik (${a.wstar} m/s, CAPE ${Math.round(a.cape)} J/kg) McCready-Vorflug mit ${pfd.vCruise} km/h anstreben — XC-Speed ca. ${pfd.xcSpeed} km/h, PFD ${pfd.pfd} km. Thermikbasis ${a.lcl} m (${Math.round(a.lcl*3.281)} ft), Kreisanteil ~${pfd.circ}%. Flugfenster ${optFrom}–${optTo} Uhr.`;
+  }
+
+  // Warnungen
+  const warns=[];
+  if(a.wind>30)warns.push('Wind >30 km/h: Abwindgebiete meiden');
+  if(a.cloud>70)warns.push('Starke Bewölkung: Thermikabbruch möglich');
+  if(a.lcl<800)warns.push('Niedrige Thermikbasis: Gebirge meiden');
+  if(a.freeze<2500)warns.push('Gefriergrenze <2500 m: Vereisungsgefahr');
+  if(a.li<-4)warns.push('LI <-4: Gewittergefahr nachmittags');
+  if(a.overdevRisk>60)warns.push('Überwölkungsrisiko erhöht');
+  if(a.turbIdx>60)warns.push('Turbulenz-Index erhöht');
+
+  // Stundenverlauf
+  const hrly=buildHourly(wx,0);
+  let hrHtml='<div class="hl">';
+  hrly.forEach(hr=>{
+    const tc=hr.ti>60?'#f5a623':hr.ti>30?'#34d399':'#4a5568';
+    hrHtml+=`<div class="hc"><div style="font-family:monospace;font-size:9px;color:#4a5568;margin-bottom:5px">${hr.time}</div><div style="font-size:15px;margin-bottom:3px">${wmo(hr.code)[1]}</div><div style="font-family:monospace;font-size:11px;margin-bottom:2px">${hr.t.toFixed(0)}°</div><div style="font-size:9px;color:#8896b3;margin-bottom:2px">${Math.round(hr.w)} km/h</div><div style="font-family:monospace;font-size:9px;color:${tc}">${hr.ti>60?'stark':hr.ti>30?'mittel':'schwach'}</div></div>`;
+  });
+  hrHtml+='</div>';
+
+  // 3-Tage
+  const daily=wx.daily;
+  let dailyHtml='';
+  for(let d=0;d<3;d++){
+    if(!daily?.time?.[d]) continue;
+    const dt=new Date(daily.time[d]+'T12:00:00');
+    const dlbl=dt.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'short'});
+    const dc=daily.weathercode?.[d]??0;
+    const tmax=daily.temperature_2m_max?.[d]; const tmin=daily.temperature_2m_min?.[d];
+    const wsp=daily.windspeed_10m_max?.[d]; const psum=daily.precipitation_sum?.[d];
+    const sr=daily.sunrise?.[d]; const ss=daily.sunset?.[d];
+    // Tages-PFD vereinfacht
+    const dCape=Math.max(0,(tmax||20)*25-300); const dTi=Math.min(100,Math.max(0,Math.round(dCape/30)));
+    const dWstar=Math.round(Math.sqrt(Math.max(0,dCape)/200)*10)/10;
+    const dPfd=calcPFD(gl,dWstar,dTi,4);
+    dailyHtml+=`<div style="padding:12px;border:1px solid #1e2d45;border-radius:6px;background:rgba(255,255,255,.02);margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><div style="font-size:13px;font-weight:700">${dlbl}</div><div style="font-family:monospace;font-size:10px;color:#8896b3;margin-top:2px">${wmo(dc)[0]}</div></div>
+        <div style="text-align:right"><div style="font-size:22px">${wmo(dc)[1]}</div><div style="font-family:monospace;font-size:12px"><span style="color:#f5a623">${tmax!=null?tmax.toFixed(0):'–'}°</span><span style="color:#4a5568"> / ${tmin!=null?tmin.toFixed(0):'–'}°</span></div></div>
+      </div>
+      <div style="height:1px;background:#1e2d45;margin:8px 0"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px">
+        <div style="padding:5px 7px;background:rgba(0,201,177,.06);border-radius:4px;border:1px solid rgba(0,201,177,.2)"><div style="font-family:monospace;font-size:9px;color:#4a5568">PFD</div><div style="font-family:monospace;font-size:13px;font-weight:600;color:#00c9b1">${dPfd.pfd} km</div></div>
+        <div style="padding:5px 7px;background:rgba(255,255,255,.03);border-radius:4px;border:1px solid #1e2d45"><div style="font-family:monospace;font-size:9px;color:#4a5568">TI</div><div style="font-family:monospace;font-size:13px;font-weight:600;color:${dTi>60?'#f5a623':dTi>30?'#34d399':'#8896b3'}">${dTi}/100</div></div>
+        <div style="padding:5px 7px;background:rgba(255,255,255,.03);border-radius:4px;border:1px solid #1e2d45"><div style="font-family:monospace;font-size:9px;color:#4a5568">WSTAR</div><div style="font-family:monospace;font-size:13px;font-weight:600;color:#f5a623">${dWstar} m/s</div></div>
+      </div>
+      <div style="font-family:monospace;display:flex;gap:10px;font-size:10px;color:#8896b3;flex-wrap:wrap">
+        ${wsp!=null?`<span>💨 ${Math.round(wsp)} km/h</span>`:''}${psum!=null?`<span>🌧 ${psum.toFixed(1)} mm</span>`:''}
+        ${sr?`<span>🌅 ${sr.slice(11,16)}</span>`:''}${ss?`<span>🌇 ${ss.slice(11,16)}</span>`:''}
+      </div>
+    </div>`;
+  }
+
+  // Modellvergleich
+  let cmpHtml='';
+  [{key:'temperature_2m',lbl:'Temperatur',fmt:v=>v.toFixed(1)+'°C'},
+   {key:'windspeed_10m', lbl:'Wind',      fmt:v=>Math.round(v)+' km/h'},
+   {key:'precipitation_probability',lbl:'NS-Risiko',fmt:v=>Math.round(v)+'%'},
+   {key:'cape',          lbl:'CAPE',      fmt:v=>Math.round(v)+' J/kg'},
+  ].forEach(f=>{
+    cmpHtml+=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <div style="font-family:monospace;font-size:10px;color:#8896b3;width:85px;flex-shrink:0">${f.lbl}</div>
+      <div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">`;
+    MODELS.forEach((m,i)=>{
+      const d=cmpWx[i]; const val=d&&d.hourly&&d.hourly[f.key]?d.hourly[f.key][Math.min(h2,d.hourly[f.key].length-1)]:null;
+      const mColors=['#00c9b1','#f5a623','#34d399','#a78bfa'];
+      cmpHtml+=`<div style="text-align:center"><div style="height:3px;background:${mColors[i]};opacity:.35;border-radius:2px;margin-bottom:3px"></div><div style="font-family:monospace;font-size:10px;color:${val!=null?mColors[i]:'#4a5568'}">${val!=null?f.fmt(val):'–'}</div><div style="font-family:monospace;font-size:9px;color:#4a5568;margin-top:1px">${m.id}</div></div>`;
+    });
+    cmpHtml+=`</div></div>`;
+  });
+
+  const vcol=a.verd==='GO'?'#00c9b1':a.verd==='CAUTION'?'#f5a623':'#f87171';
+  const metar=buildMetar(loc.name,a,now);
+
+  // Zusammenbauen
+  document.getElementById('results').innerHTML = `
+    <!-- Banner -->
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+      <div>
+        <div style="font-size:30px;font-weight:800;letter-spacing:-1px">${loc.name}</div>
+        <div style="font-family:monospace;font-size:11px;color:#8896b3;margin-top:4px">
+          📍 ${loc.lat.toFixed(4)}°N ${loc.lon.toFixed(4)}°E · ${now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+          &nbsp;·&nbsp; Index: <span style="color:${rCol}">${rating}/100 — ${rTxt}</span>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:42px;line-height:1">${wmo(a.wcode)[1]}</div>
+        <div style="font-family:monospace;font-size:24px;font-weight:500;margin-top:4px">${a.temp.toFixed(1)}°C</div>
+        <div style="font-family:monospace;font-size:10px;color:#8896b3;letter-spacing:1px">${wmo(a.wcode)[0].toUpperCase()}</div>
+      </div>
+    </div>
+
+    <!-- Satellitenkarte mit Route -->
+    <div class="p" style="padding:0;overflow:hidden">
+      <div style="padding:14px 18px 10px;font-family:monospace;font-size:11px;font-weight:700;letter-spacing:3px;color:#00c9b1">── 🛰 SATELLITENKARTE · ROUTE & THERMIKZONEN ──</div>
+      <div id="map"></div>
+      <div style="padding:10px 18px 14px;display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:#8896b3;font-family:monospace">
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00c9b1;margin-right:4px"></span>Route ${optDir}</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f5a623;margin-right:4px"></span>Thermikzonen ~${a.lcl} m</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#a78bfa;margin-right:4px"></span>Wind ${Math.round(a.wind)} km/h ${wdir(a.windDir)}</span>
+        <span style="margin-left:auto;color:#4a5568">🛰 ESRI World Imagery · © OpenStreetMap</span>
+      </div>
+    </div>
+
+    <!-- Routenempfehlung -->
+    <div class="p p-accent">
+      <div class="pt" style="color:#a78bfa">── ROUTENEMPFEHLUNG · PFD & XC-SPEED ──</div>
+      <div class="g4" style="margin-bottom:14px">
+        ${mc('PFD (Tagesleistung)',pfd.pfd+' km','#00c9b1','Performance Flight Dist.')}
+        ${mc('XC-Speed',pfd.xcSpeed+' km/h','#f5a623','Effektive Streckengeschw.')}
+        ${mc('McCready V',pfd.vCruise+' km/h','#a78bfa','Optimale Vorfluggeschw.')}
+        ${mc('Kreisanteil',pfd.circ+'%','#60a5fa',pfd.effH+'h effektiv')}
+      </div>
+      <div style="padding:12px 14px;background:rgba(0,0,0,.2);border-radius:6px;border:1px solid #1e2d45;font-size:13px;line-height:1.75;color:#c8d4e8;margin-bottom:14px">${empText}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+        ${route.legs.map((leg,i)=>`<div class="mc"><div class="mcl" style="color:${['#00c9b1','#f5a623','#a78bfa'][i]}">${i+1}. Abschnitt</div><div class="mcv" style="color:#f0f4ff;font-size:18px">${leg.dist} km</div></div>`).join('')}
+      </div>
+      <div class="tags">
+        <span class="tag" style="border-color:rgba(0,201,177,.4);color:#00c9b1">↔ ${optDir}</span>
+        <span class="tag" style="border-color:rgba(245,166,35,.4);color:#f5a623">⏱ ${optFrom}–${optTo}</span>
+        <span class="tag" style="border-color:rgba(96,165,250,.4);color:#60a5fa">⬆ ${a.lcl} m Basis</span>
+        <span class="tag" style="border-color:rgba(167,139,250,.4);color:#a78bfa">${gl.name} · 1:${gl.glide}</span>
+        <span class="tag" style="border-color:${vcol.replace('#','rgba(').replace(/$/,',0.4)')};color:${vcol}">${a.verd==='GO'?'✅ GO':a.verd==='CAUTION'?'⚠ CAUTION':'✗ NO-GO'}</span>
+        ${warns.map(w=>`<span class="tag" style="border-color:rgba(248,113,113,.4);color:#f87171">⚠ ${w}</span>`).join('')}
+      </div>
+    </div>
+
+    <!-- Segelfluganalyse -->
+    <div class="p p-accent">
+      <div class="pt">── SEGELFLUGANALYSE · ${gl.name.toUpperCase()} ──</div>
+      <div class="g2">
+        <div>
+          <div style="font-size:34px;font-weight:800;color:${vcol};margin-bottom:4px">${a.verd}</div>
+          <div style="font-family:monospace;font-size:11px;color:#8896b3;margin-bottom:14px">Gleitzahl 1:${gl.glide} · VNE ${gl.vne} km/h · Vbest ${gl.vbest} km/h</div>
+          ${a.chks.map(c=>`<div class="crow"><div class="dot" style="background:${dcol(c.go)};box-shadow:0 0 4px ${dcol(c.go)}"></div><span style="flex:1;font-size:12px">${c.lbl}</span><span style="font-family:monospace;font-size:10px;color:#8896b3">${c.val}</span></div>`).join('')}
+        </div>
+        <div>
+          <div class="g2" style="margin-bottom:10px">
+            ${mc('WSTAR',a.wstar+' m/s','#f5a623',a.ti>60?'stark':a.ti>30?'mittel':'schwach')}
+            ${mc('THERMIKINDEX',a.ti+'/100',a.ti>60?'#f5a623':a.ti>30?'#34d399':'#8896b3','TI')}
+            ${mc('LCL (BASIS)',a.lcl+' m','#00c9b1',Math.round(a.lcl*3.281)+' ft')}
+            ${mc('GEFRIERGRENZE',a.freeze+' m','#a78bfa',Math.round(a.freeze*3.281)+' ft')}
+          </div>
+          <div style="padding:10px;background:rgba(0,201,177,.05);border-radius:6px;border:1px solid rgba(0,201,177,.18);margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span style="font-family:monospace;font-size:10px;color:#8896b3">XC-POTENZIAL</span>
+              <span style="font-family:monospace;font-size:20px;color:#00c9b1">${pfd.pfd} <span style="font-size:11px;color:#8896b3">km</span></span>
+            </div>
+            <div style="height:5px;background:#1e2d45;border-radius:3px;overflow:hidden;margin-top:5px"><div style="height:100%;width:${pct(pfd.pfd,gl.maxXC)};background:linear-gradient(90deg,#00c9b1,#a78bfa);border-radius:3px"></div></div>
+            <div style="font-family:monospace;font-size:10px;color:#4a5568;margin-top:4px">Max. ${gl.maxXC} km · ${gl.name}</div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center">
+            <div style="width:58px;height:58px;border:1.5px solid #2d3f55;border-radius:50%;position:relative;flex-shrink:0">
+              <div style="font-family:monospace;position:absolute;top:-1px;left:50%;transform:translateX(-50%);font-size:8px;color:#4a5568">N</div>
+              <div style="position:absolute;top:50%;left:50%;width:2px;height:18px;background:linear-gradient(180deg,#f5a623,transparent);transform-origin:bottom center;transform:translateX(-50%) translateY(-100%) rotate(${a.windDir}deg);border-radius:1px"></div>
+              <div style="position:absolute;top:50%;left:50%;width:5px;height:5px;background:#f5a623;border-radius:50%;transform:translate(-50%,-50%)"></div>
+            </div>
+            <div>
+              <div style="font-family:monospace;font-size:18px;color:#f5a623">${Math.round(a.wind)}<span style="font-size:11px;color:#8896b3"> km/h</span></div>
+              <div style="font-family:monospace;font-size:11px;color:#8896b3">aus ${wdir(a.windDir)}</div>
+              <div style="font-family:monospace;font-size:11px;color:#8896b3">Böen ${Math.round(a.gust)} km/h</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Erweiterte Atmosphären-Analyse -->
+    <div class="p">
+      <div class="pt">── ERWEITERTE ATMOSPHÄREN-ANALYSE ──</div>
+      <div class="g4" style="margin-bottom:14px">
+        <div class="mc">
+          <div class="mcl">BLAUTHERMIK</div>
+          ${gauge(a.blueThermIdx,'#f5a623','#ff6b1a')}
+          <div class="mcs" style="color:${a.blueThermIdx>50?'#f5a623':'#8896b3'}">${a.blueThermIdx>50?'Blauthermik wahrscheinlich':a.blueThermIdx>20?'Möglich':'Unwahrscheinlich'}</div>
+        </div>
+        <div class="mc">
+          <div class="mcl">ÜBERWÖLKUNG</div>
+          ${gauge(a.overdevRisk,'#34d399','#f87171')}
+          <div class="mcs" style="color:${a.overdevRisk>60?'#f87171':a.overdevRisk>35?'#f5a623':'#34d399'}">${a.overdevRisk>60?'Hohes Risiko':a.overdevRisk>35?'Mittleres Risiko':'Gering'}</div>
+        </div>
+        <div class="mc">
+          <div class="mcl">KONVERGENZ</div>
+          ${gauge(a.convergePot,'#60a5fa','#a78bfa')}
+          <div class="mcs" style="color:${a.convergePot>60?'#60a5fa':a.convergePot>35?'#8896b3':'#4a5568'}">${a.convergePot>60?'Konvergenzlinien möglich':a.convergePot>35?'Teilweise':'Keine Anzeichen'}</div>
+        </div>
+        <div class="mc">
+          <div class="mcl">TURBULENZ</div>
+          ${gauge(a.turbIdx,'#34d399','#f87171')}
+          <div class="mcs" style="color:${a.turbIdx>60?'#f87171':a.turbIdx>35?'#f5a623':'#34d399'}">${a.turbIdx>60?'Stark':a.turbIdx>35?'Mäßig':'Gering'}</div>
+        </div>
+      </div>
+      <div class="g2">
+        ${bar('Bewölkung ges.',Math.round(a.cloud),100,'%',false)}
+        ${bar('Tiefwolken',Math.round(a.cloudLow),100,'%',true)}
+        ${bar('CAPE',Math.round(a.cape),3000,' J/kg',false)}
+        ${bar('NS-Risiko',Math.round(a.prec),100,'%',true)}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px">
+        <div><div style="font-size:10px;color:#4a5568">Lifted Index</div><div style="font-family:monospace;font-weight:600;color:${a.li<-2?'#f87171':a.li<0?'#f5a623':'#34d399'}">${a.li.toFixed(1)}</div></div>
+        <div><div style="font-size:10px;color:#4a5568">Taupunkt-Spread</div><div style="font-family:monospace;font-weight:600;color:${a.spread>12?'#f5a623':'#8896b3'}">${a.spread}°C</div></div>
+        <div><div style="font-size:10px;color:#4a5568">Sichtweite</div><div style="font-family:monospace;font-weight:600">${a.vis.toFixed(0)} km</div></div>
+        <div><div style="font-size:10px;color:#4a5568">Luftdruck</div><div style="font-family:monospace;font-weight:600">${1013+Math.round(Math.sin(loc.lat)*7)} hPa</div></div>
+      </div>
+      ${a.convergePot>50?`<div class="convbox">💡 <b>Konvergenzlinie:</b> Die Bedingungen (Taupunkt-Spread ${a.spread}°C, Wind ${Math.round(a.wind)} km/h) deuten auf mögliche Konvergenzlinien hin. Diese entstehen bevorzugt an Taleinmündungen und Küstenlinien und können die XC-Leistung erheblich steigern.</div>`:''}
+      ${a.blueThermIdx>50?`<div class="convbox" style="border-color:rgba(245,166,35,.3);background:rgba(245,166,35,.05)">🔵 <b>Blauthermik:</b> Hoher Taupunkt-Spread (${a.spread}°C) verhindert die Cumulus-Bildung. Thermik ist trotzdem vorhanden — Steigen ohne Wolkenmarkierung. Besondere Navigation erforderlich.</div>`:''}
+    </div>
+
+    <!-- Welle & Hang -->
+    <div class="g2">
+      <div class="p p-wave">
+        <div class="pt" style="color:#60a5fa">── 🌊 WELLENSEGELFLUG ──</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+          <div style="font-family:monospace;font-size:30px;font-weight:700;color:${a.waveScore>60?'#60a5fa':a.waveScore>35?'#8896b3':'#4a5568'}">${a.waveScore}<span style="font-size:14px;color:#4a5568">/100</span></div>
+          <div style="font-family:monospace;font-size:12px;color:${a.waveScore>60?'#60a5fa':a.waveScore>35?'#8896b3':'#4a5568'}">${a.waveScore>60?'Gut geeignet':a.waveScore>35?'Mäßig':'Ungünstig'}</div>
+        </div>
+        ${gauge(a.waveScore,'#60a5fa','#a78bfa')}
+        ${[{lbl:'Wind',val:Math.round(a.wind)+' km/h',ok:a.wind>=20&&a.wind<=70},{lbl:'Stabilität (LI)',val:a.li.toFixed(1),ok:a.li>0},{lbl:'Thermikstärke',val:a.wstar+' m/s',ok:a.wstar<1.5},{lbl:'Bewölkung',val:Math.round(a.cloud)+'%',ok:a.cloud<50}].map(item=>`<div class="crow" style="margin-bottom:5px"><div class="dot" style="background:${item.ok?'#60a5fa':'#4a5568'};box-shadow:${item.ok?'0 0 4px #60a5fa':'none'}"></div><span style="font-size:11px;flex:1;color:#8896b3">${item.lbl}</span><span style="font-family:monospace;font-size:10px;color:${item.ok?'#f0f4ff':'#4a5568'}">${item.val}</span></div>`).join('')}
+        <div style="margin-top:10px;padding:8px 10px;background:rgba(96,165,250,.07);border-radius:5px;font-size:11px;color:#8896b3;line-height:1.6">${a.waveScore>60?`Gute Wellenbedingungen: ${Math.round(a.wind)} km/h aus ${wdir(a.windDir)}, stabile Schichtung (LI ${a.li}). Rotorzone unterhalb ${a.lcl} m beachten.`:a.waveScore>35?`Mäßige Wellenbedingungen möglich. Wind ${Math.round(a.wind)} km/h, Stabilität eingeschränkt (LI ${a.li}).`:`Wellensegelflug nicht empfohlen. ${a.wstar>1.5?'Thermik zu stark für stabile Wellenbildung.':'Wind ungünstig für Leeweilen.'}`}</div>
+      </div>
+      <div class="p p-ridge">
+        <div class="pt">── ⛰ HANGSEGELFLUG ──</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+          <div style="font-family:monospace;font-size:30px;font-weight:700;color:${a.ridgeScore>60?'#00c9b1':a.ridgeScore>35?'#8896b3':'#4a5568'}">${a.ridgeScore}<span style="font-size:14px;color:#4a5568">/100</span></div>
+          <div style="font-family:monospace;font-size:12px;color:${a.ridgeScore>60?'#00c9b1':a.ridgeScore>35?'#8896b3':'#4a5568'}">${a.ridgeScore>60?'Gut geeignet':a.ridgeScore>35?'Mäßig':'Ungünstig'}</div>
+        </div>
+        ${gauge(a.ridgeScore,'#00c9b1','#34d399')}
+        ${[{lbl:'Wind',val:Math.round(a.wind)+' km/h',ok:a.wind>=15&&a.wind<=50},{lbl:'Böenanteil',val:Math.round(a.gust/Math.max(1,a.wind)*100)+'%',ok:a.gust/Math.max(1,a.wind)<1.35},{lbl:'Windrichtung',val:wdir(a.windDir),ok:true},{lbl:'Bewölkung',val:Math.round(a.cloud)+'%',ok:a.cloud<70}].map(item=>`<div class="crow" style="margin-bottom:5px"><div class="dot" style="background:${item.ok?'#00c9b1':'#4a5568'};box-shadow:${item.ok?'0 0 4px #00c9b1':'none'}"></div><span style="font-size:11px;flex:1;color:#8896b3">${item.lbl}</span><span style="font-family:monospace;font-size:10px;color:${item.ok?'#f0f4ff':'#4a5568'}">${item.val}</span></div>`).join('')}
+        <div style="margin-top:10px;padding:8px 10px;background:rgba(0,201,177,.07);border-radius:5px;font-size:11px;color:#8896b3;line-height:1.6">${a.ridgeScore>60?`Gute Hangbedingungen: ${Math.round(a.wind)} km/h aus ${wdir(a.windDir)}, gleichmäßiger Aufwind. Böen ${Math.round(a.gust)} km/h — Rotorzone hinter Kamm meiden.`:a.ridgeScore>35?`Mäßiger Hangwind. ${Math.round(a.wind)} km/h aus ${wdir(a.windDir)}, Böen ${Math.round(a.gust)} km/h.`:`Hangsegelflug eingeschränkt. Wind ${Math.round(a.wind)} km/h ${a.wind<15?'zu schwach':a.wind>50?'zu stark — Turbulenzgefahr':'mit starken Böen'}.`}</div>
+      </div>
+    </div>
+
+    <!-- Modellvergleich -->
+    <div class="p"><div class="pt">── MODELLVERGLEICH · ${now.getHours()}:00 UHR ──</div>${cmpHtml}</div>
+
+    <!-- Stundenverlauf -->
+    <div class="p"><div class="pt">── STUNDENVERLAUF ──</div>${hrHtml}</div>
+
+    <!-- 3-Tage + Bedingungen -->
+    <div class="g2">
+      <div class="p"><div class="pt">── 3-TAGES-VORHERSAGE ──</div>${dailyHtml}</div>
+      <div>
+        <div class="p">
+          <div class="pt">── AKTUELLE BEDINGUNGEN ──</div>
+          ${bar('Bewölkung',Math.round(a.cloud),100,'%',false)}
+          ${bar('Tiefwolken',Math.round(a.cloudLow),100,'%',true)}
+          ${bar('NS-Risiko',Math.round(a.prec),100,'%',true)}
+          ${bar('CAPE',Math.round(a.cape),3000,' J/kg',false)}
+          ${bar('Sichtweite',Math.round(a.vis),80,' km',false)}
+          <div class="dv"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+            <div><div style="font-size:10px;color:#4a5568">Lifted Index</div><div style="font-family:monospace;font-weight:600;color:${a.li<-2?'#f87171':a.li<0?'#f5a623':'#34d399'}">${a.li.toFixed(1)}</div></div>
+            <div><div style="font-size:10px;color:#4a5568">Taupunkt</div><div style="font-family:monospace;font-weight:600">${a.dew.toFixed(0)}°C</div></div>
+            <div><div style="font-size:10px;color:#4a5568">Spread</div><div style="font-family:monospace;font-weight:600;color:${a.spread>12?'#f5a623':'#8896b3'}">${a.spread}°C</div></div>
+          </div>
+        </div>
+        <div class="p">
+          <div class="pt">── METAR (SYNTHETISCH) ──</div>
+          <div style="background:rgba(0,0,0,.4);border:1px solid #1e2d45;border-radius:6px;padding:14px;font-family:monospace;font-size:11px;color:#34d399;letter-spacing:.5px;line-height:1.7;word-break:break-all">${metar}</div>
+          <div style="font-family:monospace;margin-top:8px;font-size:10px;color:#4a5568">⚠ Synthetisch aus Modelldaten — offizielle METAR via DWD/NOAA prüfen</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Leaflet-Karte initialisieren (nach DOM-Insert)
+  setTimeout(()=>initMap(loc.lat,loc.lon,route,pfd,gl,wx),100);
+}
+
+// ─── Hauptfunktion ────────────────────────────────────────────────────────────
+async function runAnalysis(){
+  const q=document.getElementById('loc-input').value.trim();
+  if(!q) return;
+  const gl=GLIDERS.find(g=>g.id===document.getElementById('glider-select').value)||GLIDERS[0];
+
+  document.getElementById('run-btn').disabled=true;
+  document.getElementById('error-box').style.display='none';
+  document.getElementById('empty').style.display='none';
+  document.getElementById('results').style.display='none';
+  document.getElementById('loading').style.display='block';
+
+  try {
+    const loc=await geocode(q);
+    const now=new Date();
+
+    // Alle 4 Modelle parallel (Fehler bei CMP-Modellen ignorieren)
+    const modelIds=['best_match','gfs_seamless','icon_seamless','ecmwf_ifs025'];
+    const [mainWx,...cmpResults]=await Promise.all([
+      fetchWx(loc.lat,loc.lon,'best_match'),
+      ...modelIds.slice(1).map(m=>fetchWx(loc.lat,loc.lon,m).catch(()=>null))
+    ]);
+
+    document.getElementById('loading').style.display='none';
+    document.getElementById('results').style.display='block';
+    renderResults(loc,mainWx,cmpResults,gl,now);
+
+  } catch(e) {
+    document.getElementById('loading').style.display='none';
+    document.getElementById('empty').style.display='block';
+    document.getElementById('error-box').textContent='⚠ '+e.message;
+    document.getElementById('error-box').style.display='block';
+  } finally {
+    document.getElementById('run-btn').disabled=false;
+  }
+}
+
+// Enter-Taste
+document.getElementById('loc-input').addEventListener('keydown',e=>{if(e.key==='Enter')runAnalysis();});
+</script>
+
+</body>
+</html>
